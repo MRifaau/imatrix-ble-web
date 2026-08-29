@@ -73,20 +73,19 @@ export class BleTransport {
       ? [normalizedOverride, ...SERVICE_CANDIDATES.filter((u) => u !== normalizedOverride)]
       : SERVICE_CANDIDATES;
 
-    // Bluefy's own error wording ("satisfies request options") suggests its
-    // permission bridge checks each service against `filters`, not just
-    // `optionalServices` — so every candidate is also listed as its own
-    // OR'd filter alternative here, alongside the name-prefix match that's
-    // already known to find the device. Harmless even if a candidate isn't
-    // actually advertised: the namePrefix filter alone still matches it.
-    const filters = [
-      { namePrefix: DEVICE_NAME_PREFIX },
-      ...candidates.map((uuid) => ({ services: [uuid] })),
-    ];
-
+    // Note: an earlier version of this also added each candidate as its own
+    // `{services: [uuid]}` filter here, reasoning that Bluefy's error wording
+    // implied it checked services against `filters` rather than
+    // `optionalServices`. That turned out to break device discovery
+    // entirely (Bluefy showed an empty picker) — likely because this
+    // device doesn't advertise those service UUIDs in its raw Bluetooth
+    // advertisement, and Bluefy doesn't cleanly ignore an unmatchable
+    // filter alternative the way the spec intends. Back to name-only
+    // matching for discovery; optionalServices below still handles
+    // post-connect access to the service itself.
     const requestOptions = acceptAll
       ? { acceptAllDevices: true, optionalServices: candidates }
-      : { filters, optionalServices: candidates };
+      : { filters: [{ namePrefix: DEVICE_NAME_PREFIX }], optionalServices: candidates };
 
     this.device = await navigator.bluetooth.requestDevice(requestOptions);
     this.server = await this.device.gatt.connect();
