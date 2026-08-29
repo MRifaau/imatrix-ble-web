@@ -12,6 +12,22 @@
 
 import { UUID_WRITE, UUID_READ, SERVICE_CANDIDATES, DEVICE_NAME_PREFIX } from './protocol.js';
 
+/**
+ * Accepts whatever shape a UUID might be pasted in as — a full 128-bit
+ * UUID, a bare 16-bit alias like "fa00" or "0xfa00" (as some BLE scanner
+ * apps display custom services), etc. — and expands it to the full form
+ * Web Bluetooth requires, via the standard Bluetooth Base UUID.
+ */
+function canonicalizeUuid(input) {
+  if (!input) return null;
+  let s = input.trim().toLowerCase().replace(/^0x/, '');
+  if (!s) return null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s)) return s;
+  if (/^[0-9a-f]{4}$/.test(s)) return `0000${s}-0000-1000-8000-00805f9b34fb`;
+  if (/^[0-9a-f]{8}$/.test(s)) return `${s}-0000-1000-8000-00805f9b34fb`;
+  return s; // not a recognized shorthand — pass through so the browser's own error is visible
+}
+
 export class BleTransport {
   constructor() {
     this.device = null;
@@ -39,8 +55,9 @@ export class BleTransport {
     if (!BleTransport.available) {
       throw new Error('Web Bluetooth isn\u2019t available in this browser. On iOS, use the Bluefy app.');
     }
-    const candidates = manualServiceUuid
-      ? [manualServiceUuid, ...SERVICE_CANDIDATES]
+    const normalizedOverride = manualServiceUuid ? canonicalizeUuid(manualServiceUuid) : null;
+    const candidates = normalizedOverride
+      ? [normalizedOverride, ...SERVICE_CANDIDATES.filter((u) => u !== normalizedOverride)]
       : SERVICE_CANDIDATES;
 
     const requestOptions = acceptAll
@@ -48,32 +65,26 @@ export class BleTransport {
       : { filters: [{ namePrefix: DEVICE_NAME_PREFIX }], optionalServices: candidates };
 
     this.device = await navigator.bluetooth.requestDevice(requestOptions);
-    this.device.addEventListener('gattserverdisconnected', () => {
-      this.server = null;
-      this.writeChar = null;
-      this.readChar = null;
-      if (this.onDisconnected) this.onDisconnected();
-    });
-
     this.server = await this.device.gatt.connect();
 
     let service = null;
-    let lastError = null;
+    const attempts = [];
     for (const uuid of candidates) {
       try {
         service = await this.server.getPrimaryService(uuid);
+        attempts.push(`${uuid}: matched`);
         break;
       } catch (err) {
-        lastError = err;
+        attempts.push(`${uuid}: ${(err && err.message) || err}`);
       }
     }
     if (!service) {
-      await this.disconnect();
-      throw new Error(
-        'Connected, but couldn\u2019t find the display\u2019s control service on any of the ' +
-        'expected IDs. See the README for how to find the right one with the LightBlue app ' +
-        'and enter it as a manual override.'
-      );
+      // no listener attached yet at this point, so this cleanup disconnect
+      // won't produce a confusing extra "disconnected" log entry
+      if (this.device.gatt.connected) this.device.gatt.disconnect();
+      this.device = null;
+      this.server = null;
+      throw new Error('No matching service. Tried \u2014 ' + attempts.join(' | '));
     }
 
     this.writeChar = await service.getCharacteristic(UUID_WRITE);
@@ -82,6 +93,13 @@ export class BleTransport {
     } catch {
       this.readChar = null; // not strictly needed for sending commands
     }
+
+    this.device.addEventListener('gattserverdisconnected', () => {
+      this.server = null;
+      this.writeChar = null;
+      this.readChar = null;
+      if (this.onDisconnected) this.onDisconnected();
+    });
 
     return { name: this.device.name || '(unnamed device)', id: this.device.id };
   }
