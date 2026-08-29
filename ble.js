@@ -28,6 +28,19 @@ function canonicalizeUuid(input) {
   return s; // not a recognized shorthand — pass through so the browser's own error is visible
 }
 
+function describeError(err) {
+  if (!err) return 'unknown error';
+  const parts = [];
+  if (err.name) parts.push(err.name);
+  if (err.message) parts.push(err.message);
+  if (!parts.length) parts.push(String(err));
+  return parts.join(': ');
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export class BleTransport {
   constructor() {
     this.device = null;
@@ -67,17 +80,46 @@ export class BleTransport {
     this.device = await navigator.bluetooth.requestDevice(requestOptions);
     this.server = await this.device.gatt.connect();
 
+    // Bluefy's Web Bluetooth bridge appears to need a moment after connect()
+    // resolves before GATT service discovery is actually ready — calling
+    // getPrimaryService() immediately can fail with an opaque low-level
+    // error even for the correct UUID. A short settle delay plus a couple
+    // of retries clears this up in practice.
+    await delay(400);
+
     let service = null;
     const attempts = [];
     for (const uuid of candidates) {
+      for (let attempt = 1; attempt <= 3 && !service; attempt++) {
+        try {
+          service = await this.server.getPrimaryService(uuid);
+          attempts.push(`${uuid}: matched (try ${attempt})`);
+        } catch (err) {
+          if (attempt === 3) attempts.push(`${uuid}: ${describeError(err)}`);
+          else await delay(300);
+        }
+      }
+      if (service) break;
+    }
+
+    // Last resort: ask for every service the browser granted access to
+    // (i.e. everything in optionalServices above) without naming one
+    // specifically. Some devices/bridges resolve this path even when the
+    // by-UUID lookup above doesn't.
+    if (!service) {
       try {
-        service = await this.server.getPrimaryService(uuid);
-        attempts.push(`${uuid}: matched`);
-        break;
+        const all = await this.server.getPrimaryServices();
+        if (all && all.length) {
+          service = all[0];
+          attempts.push(`getPrimaryServices(): found ${all.length} \u2014 using ${service.uuid}`);
+        } else {
+          attempts.push('getPrimaryServices(): none returned');
+        }
       } catch (err) {
-        attempts.push(`${uuid}: ${(err && err.message) || err}`);
+        attempts.push(`getPrimaryServices(): ${describeError(err)}`);
       }
     }
+
     if (!service) {
       // no listener attached yet at this point, so this cleanup disconnect
       // won't produce a confusing extra "disconnected" log entry
