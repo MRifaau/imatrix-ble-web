@@ -281,6 +281,48 @@
         <button id="liveClockStop" class="btn btn-danger" hidden>Stop live clock</button>
         <span id="liveClockStatus" class="hint" style="margin:0;"></span>
       </div>
+
+      <h3>Custom Clock Face <span class="badge">testing</span></h3>
+      <p class="hint" id="customClockHint">Pushes a full pixel-art frame \u2014 time on top with a blinking colon, month + day in the middle, weekday on the bottom. 32\u00d732 only (there isn't enough height for this at 16\u00d716); switch the grid size above to enable it.</p>
+      <div class="row">
+        <label class="field">
+          <span>Date order</span>
+          <select id="customClockDateOrder">
+            <option value="monthFirst" selected>AUG 29</option>
+            <option value="dayFirst">29 AUG</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Hour format</span>
+          <select id="customClockHourFormat">
+            <option value="24" selected>24-hour</option>
+            <option value="12">12-hour</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Color</span>
+          <input type="color" id="customClockColor" value="#2ef2c6" />
+        </label>
+        <label class="field switch-field">
+          <span>Blink colon</span>
+          <input type="checkbox" id="customClockBlink" checked />
+        </label>
+      </div>
+      <div class="row">
+        <label class="field">
+          <span>Update every</span>
+          <select id="customClockInterval">
+            <option value="1">1 second (experimental)</option>
+            <option value="2" selected>2 seconds</option>
+            <option value="5">5 seconds</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="customClockStart" class="btn btn-primary">Start custom clock</button>
+        <button id="customClockStop" class="btn btn-danger" hidden>Stop custom clock</button>
+        <span id="customClockStatus" class="hint" style="margin:0;"></span>
+      </div>
     </section>
 
     <!-- TIMERS -->

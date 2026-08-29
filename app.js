@@ -6,6 +6,7 @@
 
 import * as P from './protocol.js';
 import { BleTransport } from './ble.js';
+import { CustomClock } from './customclock.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -151,6 +152,7 @@ document.querySelectorAll('.size-btn').forEach((btn) => {
     const size = parseInt(btn.dataset.size, 10);
     matrix.build(size);
     $('matrixCaption').textContent = `grid \u2014 ${size} \u00d7 ${size}`;
+    updateCustomClockAvailability();
   };
 });
 
@@ -280,7 +282,7 @@ function setConnected(isConn, name) {
   connectBtn.hidden = isConn;
   disconnectBtn.hidden = !isConn;
 }
-ble.onDisconnected = () => { setConnected(false, null); stopLiveClock(); addLog('disconnected', true); };
+ble.onDisconnected = () => { setConnected(false, null); stopLiveClock(); stopCustomClock(); addLog('disconnected', true); };
 
 connectBtn.onclick = async () => {
   connectBtn.disabled = true;
@@ -303,6 +305,7 @@ connectBtn.onclick = async () => {
 
 disconnectBtn.onclick = async () => {
   stopLiveClock();
+  stopCustomClock();
   await ble.disconnect();
   setConnected(false, null);
   addLog('disconnect', true);
@@ -503,6 +506,60 @@ function stopLiveClock() {
 
 $('liveClockStart').onclick = startLiveClock;
 $('liveClockStop').onclick = stopLiveClock;
+
+// ---- custom clock face (pixel-art, pushed via the Image channel) ----
+let customClockTimer = null;
+let customClockModeSet = false; // Image.setMode(1) only needs sending once per session
+
+function updateCustomClockAvailability() {
+  const ok = matrix.size === CustomClock.MIN_SIZE;
+  $('customClockStart').disabled = !ok;
+  $('customClockHint').textContent = ok
+    ? 'Pushes a full pixel-art frame \u2014 time on top with a blinking colon, month + day in the middle, weekday on the bottom.'
+    : `Needs the ${CustomClock.MIN_SIZE}\u00d7${CustomClock.MIN_SIZE} grid \u2014 there isn't enough height for three text rows at 16\u00d716. Switch the grid size above to enable this.`;
+  if (!ok) stopCustomClock();
+}
+
+async function pushCustomClockFrame() {
+  const opts = {
+    hourFormat: $('customClockHourFormat').value,
+    dateOrder: $('customClockDateOrder').value,
+    blinkColon: $('customClockBlink').checked,
+    color: $('customClockColor').value,
+  };
+  const pngBytes = await CustomClock.renderPng(opts);
+  if (!customClockModeSet) {
+    const ok = await sendCmd('image mode on', P.Image.setMode(1));
+    if (!ok) return;
+    customClockModeSet = true;
+  }
+  await sendCmd('custom clock frame', P.Image.createPayload(pngBytes));
+}
+
+function startCustomClock() {
+  if (customClockTimer || matrix.size !== CustomClock.MIN_SIZE) return;
+  const intervalSec = parseInt($('customClockInterval').value, 10);
+  pushCustomClockFrame();
+  customClockTimer = setInterval(pushCustomClockFrame, intervalSec * 1000);
+  $('customClockStart').hidden = true;
+  $('customClockStop').hidden = false;
+  $('customClockStatus').textContent = `Running \u2014 updating every ${intervalSec}s`;
+}
+
+function stopCustomClock() {
+  if (customClockTimer) {
+    clearInterval(customClockTimer);
+    customClockTimer = null;
+  }
+  customClockModeSet = false;
+  $('customClockStart').hidden = false;
+  $('customClockStop').hidden = true;
+  $('customClockStatus').textContent = '';
+}
+
+$('customClockStart').onclick = startCustomClock;
+$('customClockStop').onclick = stopCustomClock;
+updateCustomClockAvailability();
 
 // ---- timers ---------------------------------------------------
 function updateTimerPreview() {
