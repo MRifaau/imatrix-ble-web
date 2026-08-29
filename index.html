@@ -251,6 +251,36 @@
         <button id="clockIndicatorOn" class="btn btn-ghost">Blink indicator: on</button>
         <button id="clockIndicatorOff" class="btn btn-ghost">Blink indicator: off</button>
       </div>
+
+      <h3>Live Clock <span class="badge">testing</span></h3>
+      <p class="hint">Pushes the time as text on a timer, driven entirely by this page. Unlike the built-in clock above, it only runs while this tab stays open and connected \u2014 stops the moment you disconnect or close it.</p>
+      <div class="row">
+        <label class="field">
+          <span>Format</span>
+          <select id="liveClockFormat">
+            <option value="24" selected>24-hour \u2014 14:30</option>
+            <option value="24s">24-hour with seconds \u2014 14:30:05</option>
+            <option value="12">12-hour \u2014 2:30 PM</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Update every</span>
+          <select id="liveClockInterval">
+            <option value="10">10 seconds</option>
+            <option value="30" selected>30 seconds</option>
+            <option value="60">60 seconds</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Color</span>
+          <input type="color" id="liveClockColor" value="#2ef2c6" />
+        </label>
+      </div>
+      <div class="row">
+        <button id="liveClockStart" class="btn btn-primary">Start live clock</button>
+        <button id="liveClockStop" class="btn btn-danger" hidden>Stop live clock</button>
+        <span id="liveClockStatus" class="hint" style="margin:0;"></span>
+      </div>
     </section>
 
     <!-- TIMERS -->

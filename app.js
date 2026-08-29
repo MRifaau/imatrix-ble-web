@@ -280,7 +280,7 @@ function setConnected(isConn, name) {
   connectBtn.hidden = isConn;
   disconnectBtn.hidden = !isConn;
 }
-ble.onDisconnected = () => { setConnected(false, null); addLog('disconnected', true); };
+ble.onDisconnected = () => { setConnected(false, null); stopLiveClock(); addLog('disconnected', true); };
 
 connectBtn.onclick = async () => {
   connectBtn.disabled = true;
@@ -302,6 +302,7 @@ connectBtn.onclick = async () => {
 };
 
 disconnectBtn.onclick = async () => {
+  stopLiveClock();
   await ble.disconnect();
   setConnected(false, null);
   addLog('disconnect', true);
@@ -445,6 +446,63 @@ $('sendClock').onclick = () => {
 };
 $('clockIndicatorOn').onclick = () => sendCmd('time indicator on', P.Clock.setTimeIndicator(true));
 $('clockIndicatorOff').onclick = () => sendCmd('time indicator off', P.Clock.setTimeIndicator(false));
+
+// ---- live clock (testing feature — browser-driven, not the device's own clock mode) ----
+let liveClockTimer = null;
+
+function formatLiveClockTime(format) {
+  const now = new Date();
+  const hh24 = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  if (format === '12') {
+    const h12 = now.getHours() % 12 || 12;
+    const ampm = now.getHours() >= 12 ? 'PM' : 'AM';
+    return `${h12}:${mm} ${ampm}`;
+  }
+  if (format === '24s') {
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    return `${hh24}:${mm}:${ss}`;
+  }
+  return `${hh24}:${mm}`;
+}
+
+async function pushLiveClockFrame() {
+  await fontReady;
+  const [r, g, b] = hexToRgbArr($('liveClockColor').value);
+  const packet = P.Text.buildCommand(formatLiveClockTime($('liveClockFormat').value), 'IDMRain', {
+    fontSize: 16,
+    textMode: 0, // static replace — this is a snapshot, not a marquee
+    speed: 95,
+    textColorMode: 1,
+    textColor: [r, g, b],
+    textBgMode: 0,
+    textBgColor: [0, 0, 0],
+  });
+  await sendCmd('live clock update', packet);
+}
+
+function startLiveClock() {
+  if (liveClockTimer) return;
+  const intervalSec = parseInt($('liveClockInterval').value, 10);
+  pushLiveClockFrame();
+  liveClockTimer = setInterval(pushLiveClockFrame, intervalSec * 1000);
+  $('liveClockStart').hidden = true;
+  $('liveClockStop').hidden = false;
+  $('liveClockStatus').textContent = `Running \u2014 updating every ${intervalSec}s`;
+}
+
+function stopLiveClock() {
+  if (liveClockTimer) {
+    clearInterval(liveClockTimer);
+    liveClockTimer = null;
+  }
+  $('liveClockStart').hidden = false;
+  $('liveClockStop').hidden = true;
+  $('liveClockStatus').textContent = '';
+}
+
+$('liveClockStart').onclick = startLiveClock;
+$('liveClockStop').onclick = stopLiveClock;
 
 // ---- timers ---------------------------------------------------
 function updateTimerPreview() {
