@@ -66,29 +66,43 @@ const GLYPH_3x5 = {
 };
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const WEEKDAYS_FULL = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
 const SIZE = 32;
 
-function measure(text, glyphs) {
+function measure(text, glyphs, gap = 1) {
   let w = 0;
-  for (const ch of text) w += glyphs[ch][0].length + 1;
-  return w - 1;
+  for (const ch of text) w += glyphs[ch][0].length + gap;
+  return w - gap;
 }
-function stamp(grid, text, glyphs, x, y) {
+function stamp(grid, text, glyphs, x, y, gap = 1) {
   let cx = x;
   for (const ch of text) {
     const g = glyphs[ch];
     for (let r = 0; r < g.length; r++) {
       for (let c = 0; c < g[r].length; c++) {
-        if (g[r][c] === '1') grid[y + r][cx + c] = true;
+        if (g[r][c] !== '1') continue;
+        const px = cx + c;
+        const py = y + r;
+        if (px >= 0 && px < SIZE && py >= 0 && py < SIZE) grid[py][px] = true;
       }
     }
-    cx += g[0].length + 1;
+    cx += g[0].length + gap;
   }
 }
 function stampCentered(grid, text, glyphs, y) {
-  stamp(grid, text, glyphs, Math.floor((SIZE - measure(text, glyphs)) / 2), y);
+  // Most words look best with a 1px gap between letters, but a couple of
+  // the longer full weekday names (WEDNESDAY, at 9 letters, is the tight
+  // case) don't fit the 32px width with that spacing — so this falls back
+  // to 0px (letters touching) only when a word actually needs it, rather
+  // than cramming every word to accommodate the single longest one.
+  let gap = 1;
+  let w = measure(text, glyphs, gap);
+  if (w > SIZE) {
+    gap = 0;
+    w = measure(text, glyphs, gap);
+  }
+  stamp(grid, text, glyphs, Math.floor((SIZE - w) / 2), y, gap);
 }
 
 function pad2(n) {
@@ -107,7 +121,7 @@ function buildClockGrid({ hourFormat = '24', dateOrder = 'monthFirst', blinkColo
   const monthName = MONTHS[now.getMonth()];
   const day = pad2(now.getDate());
   const dateStr = dateOrder === 'dayFirst' ? `${day} ${monthName}` : `${monthName} ${day}`;
-  const weekdayStr = WEEKDAYS[now.getDay()];
+  const weekdayStr = WEEKDAYS_FULL[now.getDay()];
 
   stampCentered(grid, timeStr, GLYPH_5x7, 4);      // rows 4-10, 7px tall
   stampCentered(grid, dateStr, GLYPH_3x5, 13);     // rows 13-17, 5px tall
