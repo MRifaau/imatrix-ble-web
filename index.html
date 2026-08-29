@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>iDotMatrix · Web Control</title>
+<link rel="icon" href="data:," />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div id="noBleBanner" class="ble-banner" hidden>
+  Web Bluetooth isn't available in this browser &mdash; on iPhone/iPad, open this page in the
+  <a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy</a> app instead of Safari.
+</div>
+
+<div class="topbar">
+  <div class="brand">
+    <span class="brand-led" id="brandLed"></span>
+    <span class="brand-word">iDotMatrix</span>
+    <span class="brand-sub">WEB CONTROL</span>
+  </div>
+
+  <div class="connectbar">
+    <button id="connectBtn" class="btn btn-primary">Connect to display</button>
+    <button id="disconnectBtn" class="btn btn-danger" hidden>Disconnect</button>
+    <div class="status-pill" id="statusPill">
+      <span class="dot"></span>
+      <span id="statusText">Disconnected</span>
+    </div>
+    <button id="advancedConnectToggle" class="btn btn-ghost btn-sm" aria-expanded="false">&hellip;</button>
+  </div>
+
+  <button id="logToggle" class="btn btn-ghost log-toggle" aria-expanded="false">Log</button>
+</div>
+
+<div id="advancedConnect" class="scan-results" hidden>
+  <label class="field switch-field" style="margin:0 12px 0 0;">
+    <span>Show all nearby Bluetooth devices</span>
+    <input type="checkbox" id="acceptAllToggle" />
+  </label>
+  <label class="field" style="margin:0;">
+    <span>Service UUID override (only if auto-detect fails &mdash; see README)</span>
+    <input type="text" id="serviceOverride" class="mono" placeholder="0000fa00-0000-1000-8000-00805f9b34fb" autocomplete="off" spellcheck="false" />
+  </label>
+</div>
+
+<div class="app">
+
+  <nav class="sidenav" id="sidenav">
+    <button class="nav-item active" data-panel="pixel">Pixel Art</button>
+    <button class="nav-item" data-panel="text">Text</button>
+    <button class="nav-item" data-panel="image">Image &amp; GIF</button>
+    <button class="nav-item" data-panel="colors">Fullscreen Color</button>
+    <button class="nav-item" data-panel="clock">Clock</button>
+    <button class="nav-item" data-panel="timers">Countdown &amp; Stopwatch</button>
+    <button class="nav-item" data-panel="scoreboard">Scoreboard</button>
+    <button class="nav-item" data-panel="device">Device</button>
+    <button class="nav-item" data-panel="advanced">Advanced</button>
+  </nav>
+
+  <main class="main">
+
+    <div class="deck">
+      <div class="deck-bezel">
+        <div class="deck-screws"><span></span><span></span><span></span><span></span></div>
+        <div id="matrixMount" class="matrix-mount"></div>
+        <div class="readout-strip" id="readoutStrip" hidden><span id="readoutText"></span></div>
+        <div class="deck-caption">
+          <span id="matrixCaption">grid — 32 × 32</span>
+          <div class="grid-toggle" id="gridToggle">
+            <button data-size="16" class="size-btn">16×16</button>
+            <button data-size="32" class="size-btn active">32×32</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PIXEL ART -->
+    <section class="panel active" id="panel-pixel">
+      <h2>Pixel Art</h2>
+      <p class="hint">Paint the grid above. Each cell sends the instant you touch it, so you're drawing straight onto the display.</p>
+      <div class="row">
+        <label class="field">
+          <span>Brush color</span>
+          <input type="color" id="brushColor" value="#2ef2c6" />
+        </label>
+        <label class="field switch-field">
+          <span>Live send while dragging</span>
+          <input type="checkbox" id="liveSend" checked />
+        </label>
+        <button id="clearCanvas" class="btn btn-ghost">Clear preview</button>
+        <button id="sendCanvas" class="btn btn-primary">Send whole canvas</button>
+      </div>
+      <div class="row">
+        <div class="swatches" id="brushSwatches"></div>
+      </div>
+    </section>
+
+    <!-- TEXT -->
+    <section class="panel" id="panel-text">
+      <h2>Text</h2>
+      <div class="row">
+        <label class="field grow">
+          <span>Message</span>
+          <input type="text" id="textValue" placeholder="Hello world" maxlength="200" />
+        </label>
+      </div>
+      <div class="row">
+        <label class="field">
+          <span>Size</span>
+          <input type="number" id="textSize" value="16" min="8" max="64" />
+        </label>
+        <label class="field">
+          <span>Speed</span>
+          <input type="range" id="textSpeed" value="95" min="1" max="255" />
+        </label>
+        <label class="field">
+          <span>Animation</span>
+          <select id="textMode">
+            <option value="0">Static (replace)</option>
+            <option value="1" selected>Marquee</option>
+            <option value="2">Marquee (reversed)</option>
+            <option value="3">Rising vertical marquee</option>
+            <option value="4">Lowering vertical marquee</option>
+            <option value="5">Blinking</option>
+            <option value="6">Fading</option>
+            <option value="7">Tetris</option>
+            <option value="8">Filling</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label class="field">
+          <span>Text color mode</span>
+          <select id="textColorMode">
+            <option value="0">White</option>
+            <option value="1" selected>Fixed color</option>
+            <option value="2">Rainbow 1</option>
+            <option value="3">Rainbow 2</option>
+            <option value="4">Rainbow 3</option>
+            <option value="5">Rainbow 4</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Text color</span>
+          <input type="color" id="textColor" value="#ff0000" />
+        </label>
+        <label class="field">
+          <span>Background</span>
+          <select id="textBgMode">
+            <option value="0" selected>Black</option>
+            <option value="1">Fixed color</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Background color</span>
+          <input type="color" id="textBgColor" value="#000000" />
+        </label>
+      </div>
+      <div class="row">
+        <button id="sendText" class="btn btn-primary">Send to display</button>
+      </div>
+    </section>
+
+    <!-- IMAGE / GIF -->
+    <section class="panel" id="panel-image">
+      <h2>Image &amp; GIF</h2>
+      <p class="hint">Preview shows how your file will look once it's downsampled to the grid above.</p>
+      <div class="row">
+        <label class="field grow">
+          <span>Image file (PNG / JPG)</span>
+          <input type="file" id="imageFile" accept="image/*" />
+        </label>
+        <label class="field switch-field">
+          <span>Process to fit grid</span>
+          <input type="checkbox" id="imageProcess" checked />
+        </label>
+      </div>
+      <div class="row">
+        <button id="imageOn" class="btn btn-ghost">Image mode: on</button>
+        <button id="imageOff" class="btn btn-ghost">Image mode: off</button>
+        <button id="sendImage" class="btn btn-primary">Upload &amp; show image</button>
+      </div>
+      <hr class="divider" />
+      <div class="row">
+        <label class="field grow">
+          <span>GIF file</span>
+          <input type="file" id="gifFile" accept="image/gif" />
+        </label>
+        <label class="field switch-field">
+          <span>Process to fit grid</span>
+          <input type="checkbox" id="gifProcess" checked />
+        </label>
+      </div>
+      <div class="row">
+        <button id="sendGif" class="btn btn-primary">Upload &amp; play GIF</button>
+      </div>
+    </section>
+
+    <!-- FULLSCREEN COLOR -->
+    <section class="panel" id="panel-colors">
+      <h2>Fullscreen Color</h2>
+      <div class="row">
+        <label class="field">
+          <span>Color</span>
+          <input type="color" id="fillColor" value="#2ef2c6" />
+        </label>
+        <button id="sendFill" class="btn btn-primary">Fill display</button>
+      </div>
+      <div class="row">
+        <div class="swatches" id="fillSwatches"></div>
+      </div>
+    </section>
+
+    <!-- CLOCK -->
+    <section class="panel" id="panel-clock">
+      <h2>Clock</h2>
+      <div class="row">
+        <label class="field">
+          <span>Style</span>
+          <select id="clockStyle">
+            <option value="0" selected>Default</option>
+            <option value="1">Christmas</option>
+            <option value="2">Racing</option>
+            <option value="3">Inverted fullscreen</option>
+            <option value="4">Animated hourglass</option>
+            <option value="5">Frame 1</option>
+            <option value="6">Frame 2</option>
+            <option value="7">Frame 3</option>
+          </select>
+        </label>
+        <label class="field switch-field">
+          <span>Show date</span>
+          <input type="checkbox" id="clockDate" checked />
+        </label>
+        <label class="field switch-field">
+          <span>24-hour</span>
+          <input type="checkbox" id="clock24h" checked />
+        </label>
+        <label class="field">
+          <span>Color</span>
+          <input type="color" id="clockColor" value="#ffffff" />
+        </label>
+      </div>
+      <div class="row">
+        <button id="sendClock" class="btn btn-primary">Set clock</button>
+        <button id="clockIndicatorOn" class="btn btn-ghost">Blink indicator: on</button>
+        <button id="clockIndicatorOff" class="btn btn-ghost">Blink indicator: off</button>
+      </div>
+    </section>
+
+    <!-- TIMERS -->
+    <section class="panel" id="panel-timers">
+      <h2>Countdown &amp; Stopwatch</h2>
+
+      <h3>Countdown</h3>
+      <div class="row">
+        <label class="field">
+          <span>Minutes</span>
+          <input type="number" id="cdMinutes" value="5" min="0" max="99" />
+        </label>
+        <label class="field">
+          <span>Seconds</span>
+          <input type="number" id="cdSeconds" value="0" min="0" max="59" />
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn btn-primary" data-cd-mode="1">Start</button>
+        <button class="btn btn-ghost" data-cd-mode="2">Pause</button>
+        <button class="btn btn-ghost" data-cd-mode="3">Resume</button>
+        <button class="btn btn-danger" data-cd-mode="0">Reset</button>
+      </div>
+
+      <h3>Stopwatch (chronograph)</h3>
+      <div class="row">
+        <button class="btn btn-primary" data-cg-mode="1">Start</button>
+        <button class="btn btn-ghost" data-cg-mode="2">Pause</button>
+        <button class="btn btn-ghost" data-cg-mode="3">Resume</button>
+        <button class="btn btn-danger" data-cg-mode="0">Reset</button>
+      </div>
+    </section>
+
+    <!-- SCOREBOARD -->
+    <section class="panel" id="panel-scoreboard">
+      <h2>Scoreboard</h2>
+      <div class="row">
+        <label class="field">
+          <span>Player 1</span>
+          <input type="number" id="score1" value="0" min="0" max="999" />
+        </label>
+        <label class="field">
+          <span>Player 2</span>
+          <input type="number" id="score2" value="0" min="0" max="999" />
+        </label>
+        <button id="sendScoreboard" class="btn btn-primary">Show scoreboard</button>
+      </div>
+    </section>
+
+    <!-- DEVICE -->
+    <section class="panel" id="panel-device">
+      <h2>Device</h2>
+      <div class="row">
+        <button id="screenOn" class="btn btn-primary">Screen on</button>
+        <button id="screenOff" class="btn btn-ghost">Screen off</button>
+        <button id="freezeBtn" class="btn btn-ghost">Freeze / unfreeze</button>
+      </div>
+      <div class="row">
+        <label class="field grow">
+          <span>Brightness — <output id="brightnessOut">80</output>%</span>
+          <input type="range" id="brightness" min="5" max="100" value="80" />
+        </label>
+        <button id="setBrightness" class="btn btn-ghost">Apply</button>
+      </div>
+      <div class="row">
+        <label class="field switch-field">
+          <span>Flip 180°</span>
+          <input type="checkbox" id="flipToggle" />
+        </label>
+        <button id="applyFlip" class="btn btn-ghost">Apply</button>
+        <button id="syncTime" class="btn btn-ghost">Sync time to now</button>
+      </div>
+    </section>
+
+    <!-- ADVANCED -->
+    <section class="panel" id="panel-advanced">
+      <h2>Advanced</h2>
+      <p class="hint">These map to less-documented parts of the reverse-engineered protocol. Expect rougher edges.</p>
+
+      <h3>Reset</h3>
+      <div class="row">
+        <button id="sendReset" class="btn btn-danger">Send reset command</button>
+      </div>
+
+      <h3>Device password</h3>
+      <p class="hint">Sets the 6-digit pairing password used by the official app.</p>
+      <div class="row">
+        <label class="field">
+          <span>6-digit password</span>
+          <input type="text" id="passwordValue" maxlength="6" inputmode="numeric" placeholder="000000" />
+        </label>
+        <button id="setPassword" class="btn btn-ghost">Set password</button>
+      </div>
+
+      <h3>Eco schedule <span class="badge">experimental</span></h3>
+      <div class="row">
+        <label class="field switch-field">
+          <span>Enabled</span>
+          <input type="checkbox" id="ecoFlag" />
+        </label>
+        <label class="field">
+          <span>Start</span>
+          <input type="time" id="ecoStart" value="22:00" />
+        </label>
+        <label class="field">
+          <span>End</span>
+          <input type="time" id="ecoEnd" value="07:00" />
+        </label>
+        <label class="field">
+          <span>Dim level — <output id="ecoLightOut">10</output>%</span>
+          <input type="range" id="ecoLight" min="0" max="100" value="10" />
+        </label>
+        <button id="sendEco" class="btn btn-ghost">Apply</button>
+      </div>
+
+      <h3>Built-in effect <span class="badge">experimental</span></h3>
+      <div class="row">
+        <label class="field">
+          <span>Style ID</span>
+          <input type="number" id="effectStyle" value="1" min="0" max="20" />
+        </label>
+        <label class="field">
+          <span>Palette color</span>
+          <input type="color" id="effectColor" value="#ff3d8a" />
+        </label>
+        <button id="sendEffect" class="btn btn-ghost">Apply</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="logdrawer" id="logDrawer">
+  <div class="logdrawer-head">
+    <span>Activity log</span>
+    <button id="clearLog" class="btn btn-ghost btn-sm">Clear</button>
+  </div>
+  <div class="logdrawer-body mono" id="logBody"></div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

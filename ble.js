@@ -1,0 +1,135 @@
+// ---------------------------------------------------------------------
+// BLE transport over the Web Bluetooth API.
+//
+// This is the browser-side equivalent of connectionManager.py: it finds
+// the display, connects, locates the write/read characteristics, and
+// exposes a single send() used by every command in protocol.js.
+//
+// Requires a secure context (https:// or localhost) and, on iOS, a
+// browser that implements Web Bluetooth itself — Safari doesn't, so
+// this is built for Bluefy (see README).
+// ---------------------------------------------------------------------
+
+import { UUID_WRITE, UUID_READ, SERVICE_CANDIDATES, DEVICE_NAME_PREFIX } from './protocol.js';
+
+export class BleTransport {
+  constructor() {
+    this.device = null;
+    this.server = null;
+    this.writeChar = null;
+    this.readChar = null;
+    this.onDisconnected = null; // set by app.js
+    this._writeLock = Promise.resolve(); // serializes every send() below
+  }
+
+  get connected() {
+    return !!(this.server && this.server.connected);
+  }
+
+  static get available() {
+    return typeof navigator !== 'undefined' && !!navigator.bluetooth;
+  }
+
+  /**
+   * @param {object} opts
+   * @param {boolean} opts.acceptAll - skip the "IDM-" name filter and show every nearby BLE device
+   * @param {string|null} opts.manualServiceUuid - tried first, ahead of the built-in candidates
+   */
+  async connect({ acceptAll = false, manualServiceUuid = null } = {}) {
+    if (!BleTransport.available) {
+      throw new Error('Web Bluetooth isn\u2019t available in this browser. On iOS, use the Bluefy app.');
+    }
+    const candidates = manualServiceUuid
+      ? [manualServiceUuid, ...SERVICE_CANDIDATES]
+      : SERVICE_CANDIDATES;
+
+    const requestOptions = acceptAll
+      ? { acceptAllDevices: true, optionalServices: candidates }
+      : { filters: [{ namePrefix: DEVICE_NAME_PREFIX }], optionalServices: candidates };
+
+    this.device = await navigator.bluetooth.requestDevice(requestOptions);
+    this.device.addEventListener('gattserverdisconnected', () => {
+      this.server = null;
+      this.writeChar = null;
+      this.readChar = null;
+      if (this.onDisconnected) this.onDisconnected();
+    });
+
+    this.server = await this.device.gatt.connect();
+
+    let service = null;
+    let lastError = null;
+    for (const uuid of candidates) {
+      try {
+        service = await this.server.getPrimaryService(uuid);
+        break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    if (!service) {
+      await this.disconnect();
+      throw new Error(
+        'Connected, but couldn\u2019t find the display\u2019s control service on any of the ' +
+        'expected IDs. See the README for how to find the right one with the LightBlue app ' +
+        'and enter it as a manual override.'
+      );
+    }
+
+    this.writeChar = await service.getCharacteristic(UUID_WRITE);
+    try {
+      this.readChar = await service.getCharacteristic(UUID_READ);
+    } catch {
+      this.readChar = null; // not strictly needed for sending commands
+    }
+
+    return { name: this.device.name || '(unnamed device)', id: this.device.id };
+  }
+
+  async disconnect() {
+    if (this.device && this.device.gatt && this.device.gatt.connected) {
+      this.device.gatt.disconnect();
+    }
+    this.server = null;
+    this.writeChar = null;
+    this.readChar = null;
+  }
+
+  /**
+   * Sends a byte array to the device, splitting it into small BLE-safe
+   * chunks the same way the Python client's ConnectionManager.send()
+   * does (it also chunks to whatever the negotiated MTU allows). Web
+   * Bluetooth doesn't expose the negotiated MTU to JS, so this uses a
+   * conservative fixed chunk size instead.
+   *
+   * @param {Uint8Array} bytes
+   * @param {object} opts
+   * @param {boolean} opts.response - write-with-response (gif chunks use this; everything else doesn't)
+   * @param {number} opts.chunkSize
+   */
+  async send(bytes, { response = false, chunkSize = 100 } = {}) {
+    if (!this.writeChar) throw new Error('Not connected to a display yet.');
+    // Web Bluetooth rejects overlapping GATT operations, and a fast pixel-art
+    // drag or a batched send can easily fire calls before the previous one
+    // resolves — so every write is chained onto a single queue here,
+    // regardless of which caller issued it.
+    const run = async () => {
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        const chunk = bytes.subarray(i, i + chunkSize);
+        if (response) {
+          await this.writeChar.writeValueWithResponse(chunk);
+        } else {
+          await this.writeChar.writeValueWithoutResponse(chunk);
+        }
+      }
+    };
+    const result = this._writeLock.then(run, run);
+    this._writeLock = result.catch(() => {}); // one failure shouldn't jam the queue
+    return result;
+  }
+
+  /** Sends several packets in order, e.g. protocol Common.reset() or Gif.createPayloads(). */
+  async sendAll(packets, opts = {}) {
+    for (const p of packets) await this.send(p, opts);
+  }
+}
